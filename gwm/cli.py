@@ -6,6 +6,7 @@ import sys
 from .config import Config
 from .git import Git, GwmError
 from .bump import Bumper
+from .changes import ChangesInspector
 from .fetch import Fetcher
 from .heads import HeadsInspector
 from .integrate import Integrator
@@ -77,6 +78,18 @@ class Cli:
         p = commands.add_parser(
             "fetch", help="create missing shared repositories and fetch "
             "all of them")
+        p.add_argument("names", nargs="*",
+                       help="mapping names (default: all mappings)")
+
+        p = commands.add_parser(
+            "changes", help="show changes of checkouts of shared "
+            "repositories whose HEADs disagree")
+        p.add_argument("--limit", type=int, default=100,
+                       help="ignore checkouts until at most this many "
+                       "commits are shown per repository, 0 for no limit "
+                       "(default: 100)")
+        p.add_argument("--color", choices=("auto", "always", "never"),
+                       default="auto")
         p.add_argument("names", nargs="*",
                        help="mapping names (default: all mappings)")
 
@@ -195,6 +208,11 @@ class Cli:
                 return 0
             if args.command == "fetch":
                 Fetcher(ws).run(args.names)
+                return 0
+            if args.command == "changes":
+                color = args.color == "always" or (
+                    args.color == "auto" and ws.reporter.stream.isatty())
+                ChangesInspector(ws, args.limit, color).run(args.names)
                 return 0
             if args.command == "heads":
                 HeadsInspector(ws, args.base, args.verbose).run(args.names)

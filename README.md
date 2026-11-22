@@ -70,6 +70,19 @@ Unmapped submodules are handled as plain git submodules.
   branches to `refs/remotes/<remote>/`.  The default branch of fetched
   remotes is recorded as `refs/remotes/<remote>/HEAD` when unknown.
 
+- `git wm changes [--limit n] [--color when] [names]`: for each shared
+  repository (all mappings visible from the current directory, or the
+  named ones), shows its common HEAD when all checkouts agree.
+  Otherwise, shows the changes since the common ancestor of their
+  HEADs, one per row, with a column per HEAD marking where each change
+  is.  Copies of a change (same patch-id, or same author, author date
+  and message) share a row, shown with the ID of the leftmost column
+  having it.  Rows keep the order of each column, so cherry-picking them
+  in order on the common ancestor gives all changes.  Checkouts behind
+  others are ignored while there are more than `--limit` (default
+  100, 0 for none) commits since the common ancestor; when that is not
+  enough, the repository is reported as an error.
+
 - `git wm heads [-v] [--base rev] [names]`: shows checkouts of shared
   repositories (all mappings visible from the current directory, or
   the named ones), grouped by HEAD.  Each head is compared to `--base`,
