@@ -139,10 +139,11 @@ class Updater:
     submodules are checked out as worktrees of their shared repository.
     """
 
-    def __init__(self, workspace, recursive, clone_missing):
+    def __init__(self, workspace, recursive, clone_missing, lock=True):
         self.ws = workspace
         self.recursive = recursive
         self.clone_missing = clone_missing
+        self.lock = lock
 
     def run(self, superproject, paths=()):
         for sub in self.ws.select(superproject, paths):
@@ -188,11 +189,31 @@ class Updater:
         os.makedirs(sub.abspath, exist_ok=True)
         if os.listdir(sub.abspath):
             raise GwmError(f"{sub.abspath}: not populated but not empty")
+        self.drop_stale(sub, repo)
         wt_id = repo.worktree_id(self.ws.worktree_hint(sub))
         repo.attach_worktree(sub.abspath, sub.commit, wt_id,
                              prepare=lambda gitdir: None)
+        if self.lock:
+            repo.lock(sub.abspath, self.ws.lock_reason(sub))
         sub.git().run("reset", "-q", "--hard")
-        repo.lock(sub.abspath, self.ws.lock_reason(sub))
+
+    def drop_stale(self, sub, repo):
+        """
+        Drops metadata of worktrees of `repo` that were checked out
+        where `sub` is and are gone, as left when a project is deleted
+        and cloned again at the same place.  Left alone, they would link
+        back to the new checkout and never be pruned.
+        """
+        entry = os.path.realpath(GitLink.entry(sub.abspath))
+        for wt_gitdir, backlink in repo.worktree_entries().items():
+            if backlink != entry:
+                continue
+            ref = repo.drop_worktree(wt_gitdir)
+            message = (f"dropped stale worktree "
+                       f"{os.path.basename(wt_gitdir)} of {repo.path}")
+            if ref is not None:
+                message += f", HEAD kept as {ref}"
+            self.ws.reporter.say(sub.abspath, message)
 
 
 class Adopter:
@@ -600,10 +621,11 @@ class Repairer:
 
     WORKTREE_LINK = re.compile(r"/worktrees/([^/]+)/?$")
 
-    def __init__(self, workspace, recursive, prune):
+    def __init__(self, workspace, recursive, prune, lock=True):
         self.ws = workspace
         self.recursive = recursive
         self.pruning = prune
+        self.lock = lock
         self.repos = {}
 
     def run(self, superproject, paths=()):
@@ -713,7 +735,7 @@ class Repairer:
             repo.git.run("worktree", "repair", sub.abspath)
             self.ws.reporter.say(sub.abspath,
                                  f"fixed backlink in {wt_gitdir}")
-        if not GitDir.is_locked(wt_gitdir):
+        if self.lock and not GitDir.is_locked(wt_gitdir):
             repo.lock(sub.abspath, self.ws.lock_reason(sub))
             self.ws.reporter.say(sub.abspath, "locked")
 

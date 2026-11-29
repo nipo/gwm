@@ -37,6 +37,9 @@ class Cli:
         p.add_argument("--clone-missing", action="store_true",
                        help="create missing shared repositories as bare "
                        "clones")
+        p.add_argument("--no-lock", dest="lock", action="store_false",
+                       help="leave new worktrees unlocked, so that "
+                       "`git worktree prune` drops them once deleted")
         p.add_argument("paths", nargs="*")
 
         p = commands.add_parser(
@@ -68,6 +71,8 @@ class Cli:
         p.add_argument("--prune", action="store_true",
                        help="drop metadata of worktrees whose checkout "
                        "is gone")
+        p.add_argument("--no-lock", dest="lock", action="store_false",
+                       help="do not lock unlocked worktrees")
         p.add_argument("paths", nargs="*")
 
         p = commands.add_parser("status", help="show submodule states")
@@ -244,7 +249,8 @@ class Cli:
             sp = Superproject.find(ws.cwd)
             match args.command:
                 case "update":
-                    op = Updater(ws, args.recursive, args.clone_missing)
+                    op = Updater(ws, args.recursive, args.clone_missing,
+                                 args.lock)
                 case "adopt":
                     op = Adopter(ws, args.recursive)
                 case "detach":
@@ -252,7 +258,7 @@ class Cli:
                 case "remove":
                     op = Remover(ws, args.force)
                 case "repair":
-                    op = Repairer(ws, args.recursive, args.prune)
+                    op = Repairer(ws, args.recursive, args.prune, args.lock)
                 case "status":
                     op = Inspector(ws, args.recursive)
                 case _:

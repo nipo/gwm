@@ -455,12 +455,16 @@ class SharedRepo:
     def drop_worktree(self, wt_gitdir):
         """
         Removes metadata of a linked worktree, leaving its files alone.
-        Returns the ref keeping its HEAD, if one was needed.
+        HEAD of a locked worktree is kept under a ref when no other ref
+        contains it; unlocked ones are disposable, as for `git worktree
+        prune`.  Returns the ref keeping its HEAD, if one was needed.
         """
         if os.path.dirname(wt_gitdir) != os.path.join(
                 self.common_dir(), "worktrees"):
             raise GwmError(f"{wt_gitdir}: not a worktree of {self.path}")
-        ref = self.preserve_head(wt_gitdir)
+        ref = None
+        if GitDir.is_locked(wt_gitdir):
+            ref = self.preserve_head(wt_gitdir)
         shutil.rmtree(wt_gitdir)
         return ref
 

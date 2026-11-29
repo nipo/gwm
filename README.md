@@ -29,11 +29,15 @@ Unmapped submodules are handled as plain git submodules.
 
 ## Commands
 
-- `git wm update [--clone-missing] [paths]`: `git submodule update
-  --init --recursive` equivalent.  Mapped submodules are checked out
-  as detached, locked worktrees of their shared repository.
-  `--clone-missing` creates missing shared repositories as bare
-  repositories tracking the submodule URL.
+- `git wm update [--clone-missing] [--no-lock] [paths]`: `git
+  submodule update --init --recursive` equivalent.  Mapped submodules
+  are checked out as detached, locked worktrees of their shared
+  repository.  `--clone-missing` creates missing shared repositories
+  as bare repositories tracking the submodule URL.  `--no-lock` leaves
+  worktrees unlocked, so that `git worktree prune` in the shared
+  repository drops them once deleted, as suits throw-away checkouts
+  (CI workspaces).  Metadata of deleted worktrees that were checked
+  out at the same place is dropped first.
 
 - `git wm adopt [paths]`: converts checked out submodules (absorbed or
   embedded git directory) to worktrees, keeping working tree, index,
@@ -57,7 +61,9 @@ Unmapped submodules are handled as plain git submodules.
   case), or after `git mv` of a submodule.  Relocks unlocked worktree
   submodules.  Reports worktrees of known shared repositories whose
   checkout in the project is gone (e.g. after a native `git submodule
-  deinit`); `--prune` drops their metadata.
+  deinit`); `--prune` drops their metadata.  The HEAD of a dropped
+  locked worktree is kept under `refs/gwm/removed/` when no ref
+  contains it.
 
 - `git wm status [paths]`: shows the state of submodules.
 

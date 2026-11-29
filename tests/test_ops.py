@@ -83,6 +83,35 @@ class UpdateTest(Scenario):
         self.assertEqual(self.git(self.store, "config", "core.bare"), "true")
 
 
+    def test_no_lock(self):
+        import shutil
+        work = self.clone(self.proj, "work")
+        self.gwm(work, "update", "--no-lock")
+        lib = os.path.join(work, "deps", "lib")
+        gitdir = self.git(lib, "rev-parse", "--absolute-git-dir")
+        self.assertFalse(os.path.exists(os.path.join(gitdir, "locked")))
+        self.assertNotIn("locked", self.gwm(work, "repair", "--no-lock"))
+        self.assertFalse(os.path.exists(os.path.join(gitdir, "locked")))
+        shutil.rmtree(work)
+        self.git(self.store, "worktree", "prune")
+        self.assertFalse(os.path.exists(gitdir))
+
+    def test_clone_again_at_same_place(self):
+        import shutil
+        work = self.clone(self.proj, "work")
+        self.gwm(work, "update")
+        shutil.rmtree(work)
+        work = self.clone(self.proj, "work")
+        out = self.gwm(work, "update")
+        self.assertIn("dropped stale worktree work-deps-lib", out)
+        self.assertNotIn("HEAD kept", out)
+        self.assertEqual(
+            len(self.git(self.store, "worktree", "list").splitlines()), 2)
+        self.assert_worktree_of(os.path.join(work, "deps", "lib"),
+                                self.store)
+        self.assert_clean_submodules(work)
+
+
 class AdoptTest(Scenario):
     def test_absorbed_with_local_state(self):
         work = self.clone(self.proj, "work")
