@@ -80,3 +80,50 @@ class ConfigTest(GitTestCase):
         self.write(self.path(".gwm"), '[gwm "a"]\n\turl = https://h/a\n')
         with self.assertRaises(GwmError):
             Config().chain(self.root)
+
+    def test_prefix(self):
+        self.write(self.path(".gwm"),
+                   '[gwm "m"]\n\tprefix = ssh://git@h:7722/grp\n'
+                   '\tprefix = https://h/grp\n\tpath = mirror\n'
+                   '[gwm "deep"]\n\tprefix = https://h/grp/sub\n'
+                   '\tpath = /abs/deep\n'
+                   '[gwm "a"]\n\turl = https://h/grp/a\n\tpath = /abs/a\n')
+        config = Config()
+        found = config.lookup(
+            RepoUrl.parse("git@h:grp/lib/x.git", "/"), self.root)
+        self.assertEqual(found.name, "m/lib/x")
+        self.assertEqual(found.path, self.path("mirror", "lib", "x.git"))
+        self.assertEqual(found.clone_url(), "ssh://git@h:7722/grp/lib/x")
+        self.assertIn(RepoUrl("h/grp/lib/x"), found.urls)
+        deep = config.lookup(RepoUrl.parse("https://h/grp/sub/y", "/"),
+                             self.root)
+        self.assertEqual(deep.path, os.path.realpath("/abs/deep/y.git"))
+        exact = config.lookup(RepoUrl.parse("https://h/grp/a", "/"),
+                              self.root)
+        self.assertEqual(exact.name, "a")
+        self.assertIsNone(
+            config.lookup(RepoUrl.parse("https://h/grp", "/"), self.root))
+        self.assertIsNone(
+            config.lookup(RepoUrl.parse("https://h/grpx/z", "/"), self.root))
+
+    def test_prefix_existing_and_named(self):
+        self.write(self.path(".gwm"),
+                   '[gwm "m"]\n\tprefix = https://h/grp\n\tpath = mirror\n')
+        for rest in ("a", "lib/b"):
+            os.makedirs(self.path("mirror", f"{rest}.git"))
+            self.git(self.path("mirror", f"{rest}.git"), "init", "-q",
+                     "--bare")
+        os.makedirs(self.path("mirror", "not-a-repo"))
+        config = Config()
+        self.assertEqual(sorted(config.mappings(self.root)),
+                         ["m/a", "m/lib/b"])
+        self.assertEqual(config.named(self.root, "m/new/c").path,
+                         self.path("mirror", "new", "c.git"))
+        self.assertIsNone(config.named(self.root, "other/c"))
+
+    def test_url_and_prefix_exclusive(self):
+        self.write(self.path(".gwm"),
+                   '[gwm "a"]\n\turl = https://h/a\n'
+                   '\tprefix = https://h\n\tpath = a\n')
+        with self.assertRaises(GwmError):
+            Config().chain(self.root)

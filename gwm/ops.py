@@ -70,11 +70,14 @@ class Workspace:
         Mappings visible from the current directory with given names,
         all of them sorted by name when `names` is empty.
         """
-        mappings = self.config.mappings(self.cwd)
-        unknown = [n for n in names if n not in mappings]
+        if not names:
+            mappings = self.config.mappings(self.cwd)
+            return [mappings[n] for n in sorted(mappings)]
+        found = {n: self.config.named(self.cwd, n) for n in names}
+        unknown = [n for n, m in found.items() if m is None]
         if unknown:
             raise GwmError(f"unknown mappings: {', '.join(unknown)}")
-        return [mappings[n] for n in names or sorted(mappings)]
+        return [found[n] for n in names]
 
     def mapping(self, sub):
         """
@@ -650,7 +653,7 @@ class Repairer:
 
     def collect(self, superproject):
         for f in self.ws.config.chain(superproject.toplevel):
-            for mapping in f.mappings.values():
+            for mapping in f.all_mappings():
                 repo = SharedRepo(mapping.path)
                 if repo.exists():
                     self.known(repo)

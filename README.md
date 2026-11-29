@@ -17,6 +17,21 @@ git-config syntax:
 
 A shared repository is either a working copy or a bare repository.
 
+A section can map every repository below URL prefixes instead:
+
+```
+[gwm "mirror"]
+    prefix = ssh://git@git.example.com/group
+    path = /var/cache/git/group
+```
+
+`ssh://git@git.example.com/group/lib/x.git` then maps to
+`/var/cache/git/group/lib/x.git`, as a mapping named `mirror/lib/x`.
+A section listing a URL wins over prefixes, and the longest matching
+prefix wins over shorter ones.  Commands working on all mappings see
+the shared repositories existing below `path`; named ones may also
+designate repositories not created yet.
+
 Files named `.gwm` are looked up from the superproject top-level
 directory up to the root, then `$XDG_CONFIG_HOME/gwm/config`.  The
 nearest file mapping a URL wins.  Relative paths are resolved from the

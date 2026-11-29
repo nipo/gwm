@@ -456,3 +456,27 @@ class RepairTest(Scenario):
             len(self.git(self.store, "worktree", "list").splitlines()), 1)
         self.gwm(self.work, "update")
         self.assert_healthy(self.work)
+
+
+class PrefixTest(GitTestCase):
+    def test_update_and_fetch(self):
+        lib = self.make_repo("group/lib", [{"lib.txt": "lib 0\n"}])
+        proj = self.make_repo("proj", [{"README": "proj\n"}])
+        self.add_submodule(proj, lib, "deps/lib")
+        self.write(self.path(".gwm"),
+                   f'[gwm "m"]\n\tprefix = {self.path("upstream")}\n'
+                   f'\tpath = mirror\n')
+        work = self.clone(proj, "work")
+        self.gwm(work, "update", "--clone-missing", "--no-lock")
+        store = self.path("mirror", "group", "lib.git")
+        self.assertEqual(self.common_dir(os.path.join(work, "deps", "lib")),
+                         store)
+        self.write(os.path.join(lib, "lib.txt"), "lib 1\n")
+        self.git(lib, "commit", "-q", "-am", "lib 1")
+        out = self.gwm(self.root, "fetch")
+        self.assertIn("m/group/lib: fetching origin", out)
+        self.assertEqual(self.git(store, "rev-parse", "origin/main"),
+                         self.git(lib, "rev-parse", "HEAD"))
+        self.gwm(self.root, "fetch", "m/proj")
+        self.assertTrue(os.path.isfile(
+            self.path("mirror", "proj.git", "HEAD")))
