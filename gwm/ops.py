@@ -93,8 +93,11 @@ class Workspace:
             raise GwmError(
                 f"{mapping.path}: shared repository for gwm.{mapping.name} "
                 f"({mapping.source}) does not exist")
-        self.reporter.say(mapping.path, f"cloning {raw_url}")
-        return SharedRepo.create(mapping.path, raw_url)
+        with SharedRepo.creating(mapping.path):
+            if repo.exists():
+                return repo
+            self.reporter.say(mapping.path, f"cloning {raw_url}")
+            return SharedRepo.create(mapping.path, raw_url)
 
     @staticmethod
     def is_worktree_of(gitdir, repo):
@@ -173,9 +176,12 @@ class Updater:
             if mode != "checkout":
                 raise GwmError(
                     f"{sub.abspath}: update mode {mode} is not supported")
-            repo.ensure_commit(sub.commit, url, raw)
+            with repo.locked():
+                repo.ensure_commit(sub.commit, url, raw)
+                if gitdir is None:
+                    self.attach(sub, repo)
             if gitdir is None:
-                self.create(sub, repo)
+                sub.git().run("reset", "-q", "--hard")
                 report.say(sub.abspath, f"worktree of {repo.path} "
                            f"at {sub.commit[:10]}")
             elif sub.head() != sub.commit:
@@ -185,7 +191,10 @@ class Updater:
         if self.recursive and sub.is_populated():
             self.run(Superproject(sub.abspath))
 
-    def create(self, sub, repo):
+    def attach(self, sub, repo):
+        """
+        Makes `sub` a worktree of `repo`, with an empty index.
+        """
         os.makedirs(sub.abspath, exist_ok=True)
         if os.listdir(sub.abspath):
             raise GwmError(f"{sub.abspath}: not populated but not empty")
@@ -195,7 +204,6 @@ class Updater:
                              prepare=lambda gitdir: None)
         if self.lock:
             repo.lock(sub.abspath, self.ws.lock_reason(sub))
-        sub.git().run("reset", "-q", "--hard")
 
     def drop_stale(self, sub, repo):
         """
@@ -754,7 +762,8 @@ class Repairer:
                         worktree, f"stale worktree {name} of {repo.path}, "
                         f"use --prune to drop it")
                     continue
-                ref = repo.drop_worktree(wt_gitdir)
+                with repo.locked():
+                    ref = repo.drop_worktree(wt_gitdir)
                 message = f"dropped stale worktree {name} of {repo.path}"
                 if ref is not None:
                     message += f", HEAD kept as {ref}"

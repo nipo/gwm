@@ -1,7 +1,10 @@
+import contextlib
+import fcntl
 import os
 import re
 import shutil
 import tempfile
+import threading
 import time
 
 from .git import Git, GitDir, GitLink, GwmError
@@ -176,10 +179,57 @@ class SharedRepo:
     working copy.
     """
 
+    LOCK_FILE = "gwm.lock"
+
+    held = threading.local()
+
     def __init__(self, path):
         self.path = os.path.realpath(path)
         self.git = Git(self.path)
         self.common_dir_cache = None
+
+    @classmethod
+    @contextlib.contextmanager
+    def flock(cls, path, open_lock):
+        """
+        Holds an exclusive lock on `path`, opened by `open_lock()`.
+        Nested locks of the same path in a thread are no-ops.
+        """
+        held = cls.held.__dict__.setdefault("paths", set())
+        if path in held:
+            yield
+            return
+        fd = open_lock()
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            held.add(path)
+            try:
+                yield
+            finally:
+                held.discard(path)
+        finally:
+            os.close(fd)
+
+    def locked(self):
+        """
+        Context serializing changes of this repository (fetches, worktree
+        creation and removal) between gwm processes, which fail on ref
+        and worktree name clashes otherwise.
+        """
+        path = os.path.join(self.common_dir(), self.LOCK_FILE)
+        return self.flock(path, lambda: os.open(
+            path, os.O_RDWR | os.O_CREAT, 0o666))
+
+    @classmethod
+    def creating(cls, path):
+        """
+        Context serializing the creation of shared repositories in the
+        directory holding `path`.  Callers check for the repository
+        again once in it.
+        """
+        parent = os.path.dirname(os.path.realpath(path))
+        os.makedirs(parent, exist_ok=True)
+        return cls.flock(parent, lambda: os.open(parent, os.O_RDONLY))
 
     def exists(self):
         return os.path.isdir(self.path) and self.git.ok(

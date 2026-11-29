@@ -112,6 +112,29 @@ class UpdateTest(Scenario):
         self.assert_clean_submodules(work)
 
 
+    def test_concurrent(self):
+        import subprocess
+        import sys
+        import shutil
+        shutil.rmtree(self.store)
+        works = [self.clone(self.proj, f"work{i}") for i in range(6)]
+        env = dict(os.environ)
+        env["PYTHONPATH"] = os.path.dirname(os.path.dirname(
+            os.path.abspath(__file__)))
+        procs = [subprocess.Popen(
+            [sys.executable, "-m", "gwm", "-C", work, "update",
+             "--clone-missing", "--no-lock"], env=env,
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+            for work in works]
+        for proc in procs:
+            out, _ = proc.communicate()
+            self.assertEqual(proc.returncode, 0, out)
+        for work in works:
+            self.assert_worktree_of(os.path.join(work, "deps", "lib"),
+                                    self.store)
+            self.assert_clean_submodules(work)
+
+
 class AdoptTest(Scenario):
     def test_absorbed_with_local_state(self):
         work = self.clone(self.proj, "work")

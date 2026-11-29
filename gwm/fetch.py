@@ -30,17 +30,20 @@ class Fetcher:
     def fetch(self, mapping):
         repo = SharedRepo(mapping.path)
         if not repo.exists():
-            url = mapping.clone_url()
-            self.say(mapping, f"cloning {url} to "
-                     f"{self.ws.reporter.short(mapping.path)}")
-            SharedRepo.create(mapping.path, url)
-            return
-        for remote in self.remotes(mapping, repo):
-            if repo.enable_tracking(remote):
-                self.say(mapping, f"tracking branches of {remote} in "
-                         f"refs/remotes/{remote}/")
-            self.say(mapping, f"fetching {remote}")
-            repo.fetch(remote)
+            with SharedRepo.creating(mapping.path):
+                if not repo.exists():
+                    url = mapping.clone_url()
+                    self.say(mapping, f"cloning {url} to "
+                             f"{self.ws.reporter.short(mapping.path)}")
+                    SharedRepo.create(mapping.path, url)
+                    return
+        with repo.locked():
+            for remote in self.remotes(mapping, repo):
+                if repo.enable_tracking(remote):
+                    self.say(mapping, f"tracking branches of {remote} in "
+                             f"refs/remotes/{remote}/")
+                self.say(mapping, f"fetching {remote}")
+                repo.fetch(remote)
 
     def remotes(self, mapping, repo):
         """

@@ -27,6 +27,11 @@ and host case, after `url.<base>.insteadOf` rewriting.
 
 Unmapped submodules are handled as plain git submodules.
 
+Commands changing a shared repository (fetching into it, creating or
+dropping worktrees) hold a lock on `gwm.lock` in its git directory, so
+that several gwm processes can work with the same shared repositories,
+as CI jobs running in parallel on a machine do.
+
 ## Commands
 
 - `git wm update [--clone-missing] [--no-lock] [paths]`: `git
